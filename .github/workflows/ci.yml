@@ -53,4 +53,4 @@ jobs:
           poetry run python -c "from insightface.utils.storage import ensure_available; ensure_available('models', 'antelopev2', root='data/models')"
           cd data/models/models/antelopev2
           if [ -d antelopev2 ]; then mv antelopev2/*.onnx . && rmdir antelopev2; fi
-      - run: poetry run pytest
+      - run: poetry run python -m pytest
