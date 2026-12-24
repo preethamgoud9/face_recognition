@@ -1,0 +1,56 @@
+# Builds and tests the project on GitHub's machines on every push.
+name: CI
+
+on:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  frontend:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+      - run: npm run build
+
+  backend:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - run: pipx install poetry
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+          cache: poetry
+      - run: poetry install --no-interaction
+      - uses: actions/cache@v4
+        id: models
+        with:
+          path: data/models/models/antelopev2
+          key: antelopev2-v1
+      # The model zip unpacks into a nested antelopev2/antelopev2 folder, which
+      # insightface cannot load, so move the files up one level.
+      - name: Download face models
+        if: steps.models.outputs.cache-hit != 'true'
+        run: |
+          poetry run python -c "from insightface.utils.storage import ensure_available; ensure_available('models', 'antelopev2', root='data/models')"
+          cd data/models/models/antelopev2
+          if [ -d antelopev2 ]; then mv antelopev2/*.onnx . && rmdir antelopev2; fi
+      - run: poetry run python -m pytest
